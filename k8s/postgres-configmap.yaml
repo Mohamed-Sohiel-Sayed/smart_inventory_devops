@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-config
+  namespace: graduation-app
+data:
+  POSTGRES_USER: "inventory"
+  POSTGRES_DB: "inventory"
+  DB_HOST: "postgres"
+  DB_USER: "inventory"
+  DB_NAME: "inventory"

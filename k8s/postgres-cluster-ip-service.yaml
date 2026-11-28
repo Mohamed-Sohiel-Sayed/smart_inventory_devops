@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres #DB-host
+  namespace: graduation-app
+spec:
+  type: ClusterIP #service inside cluster only
+  selector:
+    app: postgres  #search on all pods have the same label app:postgres
+  ports:
+    - protocol: TCP
+      port: 5432 #connect all pods (recieve connection)
+      targetPort: 5432 #listen inside the pod (send connection) 

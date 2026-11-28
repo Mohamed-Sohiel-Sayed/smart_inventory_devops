@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alert
+  namespace: graduation-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: alert
+  template:
+    metadata:
+      labels:
+        app: alert
+    spec:
+      containers:
+        - name: alert
+          image: marianghaly/alert-services:v1
+          ports:
+            - containerPort: 4000
+          env:
+            - name: INVENTORY_URL
+              value: "http://inventory:3000"
+            - name: POLL_SECONDS
+              value: "10"

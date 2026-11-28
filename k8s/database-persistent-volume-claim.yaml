@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: PersistentVolumeClaim #create pvc
+metadata:
+  name: postgres-pvc  #name of pvc
+  namespace: graduation-app #name of its project
+spec:
+  accessModes:
+    - ReadWriteOnce #for one node
+  storageClassName: hostpath #type of storage (dynamic provisioning)
+  resources:
+    requests:
+      storage: 1Gi
