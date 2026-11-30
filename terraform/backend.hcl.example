@@ -1,0 +1,4 @@
+# Copy to backend.hcl (not committed). Get the name with:
+#   terraform -chdir=bootstrap output -raw state_bucket
+bucket = "smart-inventory-tfstate-<account-id>"
+region = "eu-west-1"
