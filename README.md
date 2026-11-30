@@ -1,4 +1,5 @@
 # Smart Inventory Management System
+# added to test automatic triggering (Jenkins)
 
 ## Project Idea
 
