@@ -16,6 +16,12 @@ pipeline {
         timeout(time: 30, unit: 'MINUTES')               // stop a stuck build
     }
 
+    triggers {
+        // Check GitHub for new commits about every 5 minutes. A local Jenkins can't
+        // receive GitHub webhooks; on AWS (stage 6) this becomes an instant webhook.
+        pollSCM('H/5 * * * *')
+    }
+
     environment {
         // Images are named <IMAGE_PREFIX>-inventory, -alert, -nginx on Docker Hub
         IMAGE_PREFIX = 'mss240/smart-inventory'
