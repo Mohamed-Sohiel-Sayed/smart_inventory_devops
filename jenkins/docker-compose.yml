@@ -1,0 +1,23 @@
+# Runs Jenkins. One-time setup on each machine (see README.md):
+#   cp .env.example .env   and set DOCKER_GID to this machine's docker group ID
+# Then:
+#   docker compose up -d --build
+services:
+  jenkins:
+    build: .
+    image: smart-inventory-jenkins:local
+    container_name: jenkins
+    ports:
+      - "8080:8080"            # Jenkins web interface
+    volumes:
+      - jenkins_home:/var/jenkins_home              # jobs, credentials, history survive restarts
+      - /var/run/docker.sock:/var/run/docker.sock   # lets Jenkins use the host's Docker to build images
+    group_add:
+      - "${DOCKER_GID:?DOCKER_GID is not set - create jenkins/.env (see README.md)}"  # permission to use the socket
+    restart: unless-stopped
+
+volumes:
+  jenkins_home:
+    # Fixed name, so Compose reuses an existing "jenkins_home" volume instead of
+    # creating "jenkins_jenkins_home" (Compose normally prefixes the folder name)
+    name: jenkins_home

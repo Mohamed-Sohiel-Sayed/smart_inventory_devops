@@ -1,0 +1,28 @@
+# Environment files: machine-specific settings and secrets (see docs D-22).
+# Commit a .env.example instead, showing which values are needed.
+.env
+*.env
+!.env.example
+
+# Node.js
+node_modules/
+npm-debug.log*
+
+# Terraform: state can contain secrets; it lives in S3, never in Git
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
+# Keys and credentials
+*.pem
+*.key
+kubeconfig*
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
