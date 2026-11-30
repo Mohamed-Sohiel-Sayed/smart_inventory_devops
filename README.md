@@ -1,5 +1,5 @@
 # Smart Inventory Management System
-# added to test automatic triggering (Jenkins)
+<!-- CI/CD: Jenkins builds and pushes images on every push to main -->
 
 ## Project Idea
 
