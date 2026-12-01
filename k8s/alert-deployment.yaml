@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: alert
-          image: marianghaly/alert-services:v1
+          image: mss240/smart-inventory-alert:f5835ff
           ports:
             - containerPort: 4000
           env:
