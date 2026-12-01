@@ -29,6 +29,13 @@ Replace `choose-a-password` with a secure password.
 kubectl apply -f k8s/
 ```
 
+**Health checks:** each Deployment has two probes.
+- **Readiness** (`/ready`, or `pg_isready` for PostgreSQL): the pod only receives traffic once it can do real work, e.g. inventory can reach the database. During an update, the old pod keeps serving until the new one is ready.
+- **Liveness** (`/health`): Kubernetes restarts the container only if the process itself stops answering. It deliberately doesn't check the database, so a database outage doesn't cause a restart loop.
+
+Each container also has resource **requests** (reserved for it) and **limits** (the most it may use), so one component can't starve the others on our single node.
+The inventory and alert pods carry `prometheus.io/*` annotations, so Prometheus finds their `/metrics` automatically.
+
 ## 4. Check the Pods
 
 ```bash

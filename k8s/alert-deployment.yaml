@@ -12,12 +12,39 @@ spec:
     metadata:
       labels:
         app: alert
+      annotations:
+        # Tell Prometheus (stage 7) to collect this pod's /metrics
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "4000"
+        prometheus.io/path: "/metrics"
     spec:
       containers:
         - name: alert
           image: mss240/smart-inventory-alert:f5835ff
           ports:
             - containerPort: 4000
+          # Readiness: a stock check reached the inventory service recently
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 4000
+            periodSeconds: 5
+            failureThreshold: 3
+          # Liveness: restart only if the process stops answering
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 48Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
           env:
             - name: INVENTORY_URL
               value: "http://inventory:3000"

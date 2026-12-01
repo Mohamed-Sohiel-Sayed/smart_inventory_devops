@@ -1,11 +1,29 @@
 // Smart Inventory CI/CD pipeline
 //
-// Current stages (step 3.3):  Prepare -> Build images -> Push images -> Deploy -> Verify
-// Coming later:               Unit tests before build, API tests after deploy (3.4)
+// Stages: Prepare -> Unit tests -> Build images -> Push images -> Deploy -> Verify -> API tests
+//
+// Two safety gates (decision D-29):
+//   - Unit tests fail      -> the pipeline stops before building: nothing is pushed or deployed.
+//   - Verify or API tests fail -> the new version is already running, so Jenkins rolls our
+//                             three services back to the previous version (rollback() below).
 //
 // Quoting rule used throughout: shell commands are in SINGLE quotes ('...'), so the
 // shell expands $VARIABLES at run time. With double quotes, Groovy would paste the
 // values into the command text first, which can leak secrets into logs.
+
+// Roll inventory, alert and nginx back to the version that ran before this build.
+// On the very first deploy there is nothing to go back to, hence "|| true".
+def rollback() {
+    echo 'Rolling back to the previous version'
+    sh '''
+        for d in inventory alert nginx; do
+            kubectl -n "$K8S_NAMESPACE" rollout undo deployment/$d || true
+        done
+        for d in inventory alert nginx; do
+            kubectl -n "$K8S_NAMESPACE" rollout status deployment/$d --timeout=180s || true
+        done
+    '''
+}
 
 pipeline {
     agent any
@@ -40,6 +58,23 @@ pipeline {
                     env.IMAGE_TAG  = env.COMMIT_SHA.substring(0, 7)
                 }
                 echo "Building commit ${env.COMMIT_SHA} as tag ${env.IMAGE_TAG}"
+            }
+        }
+
+        stage('Unit tests') {
+            steps {
+                // Each service's Dockerfile has a "test" stage: build it, then run it.
+                // Both services are tested even if the first one fails, so the log shows
+                // every failing test at once; the stage then fails if either did.
+                sh '''
+                    failed=0
+                    for svc in inventory alert; do
+                        echo "===== Unit tests: $svc ====="
+                        docker build --target test -t "smart-inventory-$svc-test:$IMAGE_TAG" "services/$svc"
+                        docker run --rm "smart-inventory-$svc-test:$IMAGE_TAG" || failed=1
+                    done
+                    exit $failed
+                '''
             }
         }
 
@@ -108,40 +143,47 @@ pipeline {
 
         stage('Verify') {
             steps {
-                script {
-                    try {
-                        // Wait until every Deployment has its new pods running
-                        sh '''
-                            for d in postgres inventory alert nginx; do
-                                kubectl -n "$K8S_NAMESPACE" rollout status deployment/$d --timeout=180s
-                            done
-                        '''
-                        // Smoke test through Nginx, like a user would: the dashboard and the API
-                        // must answer. Retries because Nginx may need a few seconds after rollout.
-                        sh '''
-                            for i in 1 2 3 4 5 6; do
-                                if curl -fsS -o /dev/null "$APP_URL/" && curl -fsS "$APP_URL/api/items" > /dev/null; then
-                                    echo "Smoke test passed: $APP_URL"
-                                    exit 0
-                                fi
-                                echo "App not answering yet (attempt $i/6), retrying in 5 s"
-                                sleep 5
-                            done
-                            echo "Smoke test failed: $APP_URL"
-                            exit 1
-                        '''
-                    } catch (err) {
-                        // Roll our three services back to the version that ran before this build.
-                        // On the very first deploy there is nothing to go back to, hence "|| true".
-                        echo 'Verification failed: rolling back to the previous version'
-                        sh '''
-                            for d in inventory alert nginx; do
-                                kubectl -n "$K8S_NAMESPACE" rollout undo deployment/$d || true
-                            done
-                        '''
-                        throw err   // still mark the build as failed
-                    }
-                }
+                // Wait until every Deployment's new pods pass their readiness probes
+                sh '''
+                    for d in postgres inventory alert nginx; do
+                        kubectl -n "$K8S_NAMESPACE" rollout status deployment/$d --timeout=180s
+                    done
+                '''
+                // Smoke test through Nginx, like a user would: the dashboard and the API
+                // must answer. Retries because Nginx may need a few seconds after rollout.
+                sh '''
+                    for i in 1 2 3 4 5 6; do
+                        if curl -fsS -o /dev/null "$APP_URL/" && curl -fsS "$APP_URL/api/items" > /dev/null; then
+                            echo "Smoke test passed: $APP_URL"
+                            exit 0
+                        fi
+                        echo "App not answering yet (attempt $i/6), retrying in 5 s"
+                        sleep 5
+                    done
+                    echo "Smoke test failed: $APP_URL"
+                    exit 1
+                '''
+            }
+            post {
+                failure { script { rollback() } }
+            }
+        }
+
+        stage('API tests') {
+            steps {
+                // Mariana's tests in tests/api/, run from a throwaway Node container
+                // against the app that was just deployed (BASE_URL = APP_URL).
+                sh '''
+                    if ! ls tests/api/*.test.js > /dev/null 2>&1; then
+                        echo "No API tests in tests/api/ yet: skipping"
+                        exit 0
+                    fi
+                    docker build -t "smart-inventory-api-tests:$IMAGE_TAG" tests
+                    docker run --rm -e BASE_URL="$APP_URL" "smart-inventory-api-tests:$IMAGE_TAG"
+                '''
+            }
+            post {
+                failure { script { rollback() } }
             }
         }
     }
@@ -150,6 +192,15 @@ pipeline {
         always {
             // Don't leave the Docker Hub login saved on the Jenkins machine
             sh 'docker logout || true'
+            // Free disk space (the AWS servers have 20 GB): remove this build's images.
+            // They are on Docker Hub already; Docker's build cache keeps later builds fast.
+            sh '''
+                docker rmi "smart-inventory-inventory-test:$IMAGE_TAG" "smart-inventory-alert-test:$IMAGE_TAG" \
+                    "smart-inventory-api-tests:$IMAGE_TAG" \
+                    "$IMAGE_PREFIX-inventory:$IMAGE_TAG" "$IMAGE_PREFIX-alert:$IMAGE_TAG" \
+                    "$IMAGE_PREFIX-nginx:$IMAGE_TAG" > /dev/null 2>&1 || true
+                docker image prune -f > /dev/null || true
+            '''
         }
         success {
             echo "Deployed ${env.IMAGE_PREFIX}-{inventory,alert,nginx}:${env.IMAGE_TAG} to ${env.APP_URL}"
