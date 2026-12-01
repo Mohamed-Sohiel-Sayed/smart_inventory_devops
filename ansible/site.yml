@@ -1,8 +1,15 @@
-# Main playbook
-#   ansible-playbook site.yml
-- name: Deploy Smart Inventory System
-  hosts: targets
+---
+- name: Common setup on all servers
+  hosts: all
   become: true
-  roles:
-    - docker   # install and start Docker Engine + Compose
-    - app      # copy the project, build images, start containers, verify
+  roles: [common]
+
+- name: k3s server
+  hosts: k3s
+  become: true
+  roles: [k3s]
+
+- name: Jenkins server (needs the k3s kubeconfig, so it runs after k3s)
+  hosts: jenkins
+  become: true
+  roles: [jenkins]

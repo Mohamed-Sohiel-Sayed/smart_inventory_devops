@@ -1,0 +1,39 @@
+---
+- name: Check this host has a private_ip variable
+  ansible.builtin.assert:
+    that: private_ip is defined
+    fail_msg: "The k3s host needs a private_ip variable in the inventory."
+
+- name: Install k3s (channel v1.35, Traefik disabled), only if not installed yet
+  ansible.builtin.shell: |
+    set -o pipefail
+    curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL={{ k3s_channel }} sh -s - \
+      --disable traefik --write-kubeconfig-mode 644 \
+      --tls-san {{ private_ip }} --tls-san {{ ansible_host }}
+  args:
+    executable: /bin/bash
+    creates: /usr/local/bin/k3s
+
+- name: Wait until the node is Ready
+  ansible.builtin.command: k3s kubectl get nodes --no-headers
+  register: k3s_nodes
+  until: k3s_nodes.rc == 0 and (k3s_nodes.stdout is search('\sReady\s'))
+  retries: 30
+  delay: 10
+  changed_when: false
+
+- name: Check the installed version is v1.35.x
+  ansible.builtin.assert:
+    that: k3s_nodes.stdout is search('v1\.35\.')
+    fail_msg: "k3s is not v1.35.x. Output was: {{ k3s_nodes.stdout }}"
+
+- name: Read the kubeconfig
+  ansible.builtin.slurp:
+    src: /etc/rancher/k3s/k3s.yaml
+  register: k3s_kubeconfig_raw
+  no_log: true
+
+- name: Keep a copy with the private IP, for the Jenkins role
+  ansible.builtin.set_fact:
+    k3s_kubeconfig_for_jenkins: "{{ k3s_kubeconfig_raw.content | b64decode | replace('127.0.0.1', private_ip) }}"
+  no_log: true

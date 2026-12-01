@@ -1,0 +1,20 @@
+---
+- name: Install Docker, Compose, Git and curl
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose-v2, git, curl]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 120
+
+- name: Docker started and enabled at boot
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Add the login user to the docker group
+  ansible.builtin.user:
+    name: "{{ ansible_user }}"
+    groups: docker
+    append: true

@@ -1,0 +1,5 @@
+---
+repo_url: https://github.com/Mohamed-Sohiel-Sayed/smart_inventory_devops.git
+repo_version: main
+repo_dir: /opt/smart_inventory_devops
+jenkins_dir: /opt/jenkins
