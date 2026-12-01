@@ -39,6 +39,25 @@ spec:
                   name: postgres-secret
                   key: POSTGRES_PASSWORD
 
+          # Ready when PostgreSQL accepts connections
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            periodSeconds: 5
+          # Generous liveness: a database must not be killed while it is recovering
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+
           volumeMounts:
             - name: postgres-storage
               mountPath: /var/lib/postgresql/data
