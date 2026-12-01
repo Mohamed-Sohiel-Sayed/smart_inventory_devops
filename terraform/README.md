@@ -66,4 +66,4 @@ and the database. The state bucket stays. Server IPs change on the next apply.
   and apply again.
 - Port 6443 is open to Jenkins only, over the k3s **private** IP. To use
   `kubectl` from a laptop, go through an SSH tunnel.
-- Grafana has no open port yet; the monitoring stage decides that.
+- Grafana is reachable on port 3000 of the k3s server, from `team_cidrs` only.
