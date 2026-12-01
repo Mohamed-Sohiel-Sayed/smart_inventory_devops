@@ -12,12 +12,40 @@ spec:
     metadata:
       labels:
         app: inventory
+      annotations:
+        # Tell Prometheus (stage 7) to collect this pod's /metrics
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "3000"
+        prometheus.io/path: "/metrics"
     spec:
       containers:
         - name: inventory
           image: mss240/smart-inventory-inventory:f5835ff
           ports:
             - containerPort: 3000
+          # Readiness: only send traffic once the service can reach the database
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 3000
+            periodSeconds: 5
+            failureThreshold: 3
+          # Liveness: restart the container only if the process itself stops answering
+          # (/health does not check the database, so a database outage causes no restart loop)
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
           env:
             - name: DB_HOST
               valueFrom:

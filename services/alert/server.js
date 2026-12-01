@@ -1,57 +1,67 @@
-// Alert service: polls the inventory service and keeps a list of low-stock alerts.
-const express = require('express');
+// Starts the alert service: checks the inventory service for low stock on a timer.
+// Alerts are kept in memory (a known limitation: they reset when the service restarts).
+const { createApp } = require('./app');
+const { createMetrics } = require('./metrics');
+const { evaluate } = require('./alerts');
 
 const PORT = process.env.PORT || 4000;
 const INVENTORY_URL = process.env.INVENTORY_URL || 'http://inventory:3000';
 const POLL_SECONDS = parseInt(process.env.POLL_SECONDS || '10', 10);
+const HISTORY_LIMIT = 50;
 
-// itemId -> alert. An alert is raised when an item drops to or below its
-// threshold, and cleared when it is restocked above it.
-const active = new Map();
-const history = [];
+const state = { active: new Map(), history: [] };
+let lastSuccess = 0; // time of the last successful check, in ms
+
+const metrics = createMetrics('alert');
+const checks = new metrics.client.Counter({
+  name: 'alert_checks_total',
+  help: 'Stock checks against the inventory service, by result',
+  labelNames: ['result'],
+  registers: [metrics.register],
+});
+const raised = new metrics.client.Counter({
+  name: 'alerts_raised_total',
+  help: 'Low-stock alerts raised since the service started',
+  registers: [metrics.register],
+});
 
 async function checkStock() {
   try {
-    const res = await fetch(`${INVENTORY_URL}/items/low`);
+    const res = await fetch(`${INVENTORY_URL}/items/low`, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) throw new Error(`inventory returned ${res.status}`);
     const lowItems = await res.json();
-    const lowIds = new Set(lowItems.map((i) => i.id));
 
-    for (const item of lowItems) {
-      if (!active.has(item.id)) {
-        const alert = {
-          itemId: item.id,
-          name: item.name,
-          quantity: item.quantity,
-          threshold: item.threshold,
-          raisedAt: new Date().toISOString(),
-        };
-        active.set(item.id, alert);
-        history.unshift({ ...alert, event: 'LOW_STOCK' });
-        console.log(`ALERT: ${item.name} is low (${item.quantity} <= ${item.threshold})`);
-      } else {
-        active.get(item.id).quantity = item.quantity;
-      }
+    const result = evaluate(state.active, lowItems);
+    state.active = result.active;
+    for (const e of result.events) {
+      state.history.unshift(e);
+      if (e.event === 'LOW_STOCK') raised.inc();
+      console.log(e.event === 'LOW_STOCK'
+        ? `LOW_STOCK: ${e.name} is low (${e.quantity} <= ${e.threshold})`
+        : `RESOLVED: ${e.name} restocked`);
     }
-    for (const [id, alert] of active) {
-      if (!lowIds.has(id)) {
-        active.delete(id);
-        history.unshift({ ...alert, event: 'RESOLVED', resolvedAt: new Date().toISOString() });
-        console.log(`RESOLVED: ${alert.name} restocked`);
-      }
-    }
-    history.splice(50); // keep the last 50 events
+    state.history.splice(HISTORY_LIMIT);
+
+    lastSuccess = Date.now();
+    checks.inc({ result: 'ok' });
   } catch (err) {
+    checks.inc({ result: 'error' });
     console.log(`Stock check failed: ${err.message}`);
   }
 }
 
-const app = express();
-app.get('/health', (req, res) => res.json({ status: 'ok', service: 'alert' }));
-app.get('/alerts', (req, res) => res.json({ active: [...active.values()], history }));
+// Ready if a check succeeded within the last 3 intervals
+const isReady = () => Date.now() - lastSuccess < POLL_SECONDS * 3 * 1000;
 
-app.listen(PORT, () => {
-  console.log(`Alert service listening on ${PORT}, polling every ${POLL_SECONDS}s`);
+const app = createApp({ state, isReady, metrics });
+const server = app.listen(PORT, () => {
+  console.log(`Alert service listening on ${PORT}, checking every ${POLL_SECONDS}s`);
   checkStock();
-  setInterval(checkStock, POLL_SECONDS * 1000);
+});
+const timer = setInterval(checkStock, POLL_SECONDS * 1000);
+
+process.on('SIGTERM', () => {
+  console.log('SIGTERM received, shutting down');
+  clearInterval(timer);
+  server.close(() => process.exit(0));
 });
