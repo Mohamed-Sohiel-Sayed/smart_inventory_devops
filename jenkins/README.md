@@ -19,8 +19,13 @@ cp .env.example .env
 getent group docker | cut -d: -f3
 ```
 
-Put the number the last command prints into `.env` as `DOCKER_GID=...`.
-`.env` is ignored by Git, because the value differs per machine.
+Then edit `.env`:
+- `DOCKER_GID`: the number the last command prints
+- `KUBECONFIG_FILE`: path to the cluster's kubeconfig on this machine (see "Cluster access" below)
+- `APP_URL`: where the deployed app answers
+- `TZ` (optional): time zone for the logs
+
+`.env` is ignored by Git, because the values differ per machine. On AWS, Ansible writes it.
 
 **Start or update Jenkins**
 
@@ -38,9 +43,24 @@ On a brand-new Jenkins, the first-time admin password is printed by:
 docker exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
 ```
 
+## Cluster access
+
+Jenkins deploys with `kubectl`, which reads the cluster's kubeconfig mounted at `/etc/kube/config` (decision D-28).
+For a local k3s VM, copy the file from the VM and replace `127.0.0.1` with the VM's address:
+
+```bash
+mkdir -p ~/.kube
+scp <user>@<vm-ip>:/etc/rancher/k3s/k3s.yaml ~/.kube/k3s-lab.yaml
+sed -i 's/127.0.0.1/<vm-ip>/' ~/.kube/k3s-lab.yaml
+chmod 600 ~/.kube/k3s-lab.yaml
+```
+
+Check from inside Jenkins: `docker exec jenkins kubectl get nodes`
+
 ## Why it's built this way
 
 - **Jenkins in a container, not installed on the OS:** the exact same setup runs on the lab VM and on the AWS server, and it can be rebuilt any time from this folder.
 - **Docker socket mounted:** Jenkins uses the host's Docker to build images instead of running Docker inside Docker, which is simpler and faster. Trade-off: anything with access to that socket effectively has root on the host, so only trusted people get Jenkins admin access.
 - **`DOCKER_GID` in `.env`:** the container needs the host's `docker` group ID to be allowed to use the socket. It differs per machine, so it lives in an uncommitted `.env` file rather than in `docker-compose.yml`.
 - **Pinned versions** (Jenkins, kubectl): rebuilding the image tomorrow gives the same result as today.
+- **Kubeconfig mounted read-only, not stored in Jenkins:** it can be created automatically (Ansible does it on AWS), so a rebuilt Jenkins needs no manual credential setup.
