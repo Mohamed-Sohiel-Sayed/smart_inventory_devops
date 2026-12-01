@@ -41,8 +41,9 @@ variable "jenkins_instance_type" {
 }
 
 variable "k3s_instance_type" {
-  type    = string
-  default = "t3.medium"
+  description = "Needs about 4 GB of RAM. Our AWS account is on the Free plan, which refuses t3.medium, so the default is c7i-flex.large (same 4 GB, allowed on the Free plan)."
+  type        = string
+  default     = "c7i-flex.large"
 }
 
 variable "root_volume_gb" {
