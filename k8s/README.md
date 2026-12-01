@@ -60,5 +60,5 @@ On Docker Desktop, check the LoadBalancer address and port provided by the local
 
 **Note:** The PostgreSQL Secret is not stored in this repository. The Jenkins pipeline creates it on every deploy.
 
-**Image tags:** the manifests name a real, already-pushed image tag so a manual `kubectl apply -f k8s/` works.
-On each deploy, the pipeline replaces that tag with the tag of the commit it just built, then applies all manifests.
+**Image tags:** deployments normally go through Jenkins, which replaces the image tag in these files with the tag of the commit it just built, then applies all manifests.
+The tag written in the files can therefore be older than what is running. For a manual `kubectl apply -f k8s/`, first change it to a recent tag from Docker Hub (`mss240/smart-inventory-*`): the health checks need `/ready`, which images older than `bd18556` don't have.
