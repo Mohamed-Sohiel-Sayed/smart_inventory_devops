@@ -1,0 +1,59 @@
+---
+- name: Make sure the k3s play ran in this same run
+  ansible.builtin.assert:
+    that: hostvars[groups['k3s'][0]].k3s_kubeconfig_for_jenkins is defined
+    fail_msg: "Run the whole site.yml (not --limit jenkins): Jenkins needs the kubeconfig that the k3s play reads."
+
+- name: Folder for the kubeconfig
+  ansible.builtin.file:
+    path: "{{ jenkins_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Kubeconfig for Jenkins (owner 1000 = the jenkins user inside the container)
+  ansible.builtin.copy:
+    content: "{{ hostvars[groups['k3s'][0]].k3s_kubeconfig_for_jenkins }}"
+    dest: "{{ jenkins_dir }}/kubeconfig"
+    owner: "1000"
+    group: "1000"
+    mode: "0600"
+  no_log: true
+
+- name: Clone the project repo
+  ansible.builtin.git:
+    repo: "{{ repo_url }}"
+    dest: "{{ repo_dir }}"
+    version: "{{ repo_version }}"
+
+- name: Look up the docker group
+  ansible.builtin.getent:
+    database: group
+    key: docker
+
+- name: Write jenkins/.env
+  ansible.builtin.copy:
+    dest: "{{ repo_dir }}/jenkins/.env"
+    mode: "0644"
+    content: |
+      DOCKER_GID={{ ansible_facts.getent_group.docker[1] }}
+      KUBECONFIG_FILE=/opt/jenkins/kubeconfig
+      APP_URL=http://{{ hostvars[groups['k3s'][0]].private_ip }}
+
+- name: Build and start Jenkins (docker compose up -d --build)
+  ansible.builtin.command: docker compose up -d --build
+  args:
+    chdir: "{{ repo_dir }}/jenkins"
+  register: jenkins_compose
+  changed_when: jenkins_compose.stderr is search('Started|Recreate|Created')
+  async: 1800
+  poll: 15
+
+- name: Wait until the Jenkins web page answers
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8080/login
+    status_code: 200
+  register: jenkins_web
+  until: jenkins_web.status == 200
+  retries: 30
+  delay: 10
+  changed_when: false
