@@ -1,14 +1,12 @@
-# Runs the whole system: docker compose up -d --build
+# Local development environment: runs the whole system on one machine.
+# One-time setup:  cp .env.example .env   (then choose a password in .env)
+# Start:           docker compose up -d --build
 services:
   db:
     image: postgres:16-alpine
-    # CentOS 7's 3.10 kernel makes Docker's default seccomp filter
-    # block file writes PostgreSQL needs, so it's relaxed for this container only
-    security_opt:
-      - seccomp:unconfined
     environment:
       POSTGRES_USER: inventory
-      POSTGRES_PASSWORD: inventory
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is not set - create .env from .env.example}
       POSTGRES_DB: inventory
     volumes:
       - db-data:/var/lib/postgresql/data
@@ -24,7 +22,7 @@ services:
     environment:
       DB_HOST: db
       DB_USER: inventory
-      DB_PASSWORD: inventory
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is not set - create .env from .env.example}
       DB_NAME: inventory
     depends_on:
       db:
