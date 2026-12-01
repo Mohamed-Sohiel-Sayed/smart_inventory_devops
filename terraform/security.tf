@@ -1,5 +1,4 @@
 # Firewall rules from Architecture section 5.
-# Grafana's port is left closed until the monitoring stage decides it.
 
 resource "aws_security_group" "jenkins" {
   name        = "${var.project}-jenkins"
@@ -60,6 +59,18 @@ resource "aws_vpc_security_group_ingress_rule" "k3s_http" {
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80
+}
+
+# Grafana (monitoring dashboards): team only
+resource "aws_vpc_security_group_ingress_rule" "k3s_grafana" {
+  for_each = toset(var.team_cidrs)
+
+  security_group_id = aws_security_group.k3s.id
+  description       = "Grafana from the team"
+  cidr_ipv4         = each.value
+  ip_protocol       = "tcp"
+  from_port         = 3000
+  to_port           = 3000
 }
 
 # Kubernetes API: Jenkins only. This matches traffic sent to the k3s PRIVATE IP.
