@@ -1,5 +1,5 @@
 # Runs Jenkins. One-time setup on each machine (see README.md):
-#   cp .env.example .env   and set DOCKER_GID to this machine's docker group ID
+#   cp .env.example .env   and fill in this machine's values
 # Then:
 #   docker compose up -d --build
 services:
@@ -12,6 +12,15 @@ services:
     volumes:
       - jenkins_home:/var/jenkins_home              # jobs, credentials, history survive restarts
       - /var/run/docker.sock:/var/run/docker.sock   # lets Jenkins use the host's Docker to build images
+      # The cluster's kubeconfig (D-28), read-only. kubectl inside Jenkins finds it via KUBECONFIG below.
+      - "${KUBECONFIG_FILE:?KUBECONFIG_FILE is not set - see jenkins/.env.example}:/etc/kube/config:ro"
+    environment:
+      KUBECONFIG: /etc/kube/config
+      # Address of the deployed app, used by the pipeline's smoke tests (D-29)
+      APP_URL: "${APP_URL:?APP_URL is not set - see jenkins/.env.example}"
+      # Show times in local time in Jenkins logs (defaults to UTC)
+      TZ: "${TZ:-UTC}"
+      JAVA_OPTS: "-Duser.timezone=${TZ:-UTC}"
     group_add:
       - "${DOCKER_GID:?DOCKER_GID is not set - create jenkins/.env (see README.md)}"  # permission to use the socket
     restart: unless-stopped
