@@ -26,6 +26,16 @@
   .alert { border-left:4px solid var(--low); padding:8px 10px; margin-bottom:8px; background:#fef2f2; font-size:14px; }
   .event { font-size:12px; color:var(--muted); padding:4px 0; border-bottom:1px solid var(--line); }
   .event.RESOLVED b { color:var(--ok); } .event.LOW_STOCK b { color:var(--low); }
+  .wide { grid-column: 1 / -1; }
+  .report-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; }
+  .report-head a { font-size:14px; color:var(--accent); }
+  .stats { display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:12px; margin-bottom:16px; }
+  .stat { border:1px solid var(--line); border-radius:6px; padding:10px 12px; }
+  .stat .label { font-size:12px; color:var(--muted); }
+  .stat .value { font-size:22px; font-weight:600; margin-top:2px; }
+  .stat .sub { font-size:12px; color:var(--muted); }
+  .stat.warn .value { color:var(--low); }
+  td.in { color:var(--ok); } td.out { color:var(--low); }
 </style>
 </head>
 <body>
@@ -49,6 +59,18 @@
     <div id="alerts"></div>
     <h2 style="margin-top:16px">Recent events</h2>
     <div id="history"></div>
+  </section>
+  <section class="wide">
+    <div class="report-head">
+      <h2>Report</h2>
+      <a href="/api/reports/movements.csv" download>Download stock movement history (CSV)</a>
+    </div>
+    <div class="stats" id="stats"></div>
+    <h2>Recent stock movements</h2>
+    <table>
+      <thead><tr><th>Time</th><th>Item</th><th>Change</th><th>Qty after</th><th>Reason</th></tr></thead>
+      <tbody id="movements"></tbody>
+    </table>
   </section>
 </main>
 <script>
@@ -74,6 +96,23 @@ async function refresh() {
       : '<div class="event">No active alerts</div>';
     document.getElementById('history').innerHTML = history.slice(0, 10).map((e) =>
       `<div class="event ${e.event}"><b>${e.event}</b> ${esc(e.name)} · ${new Date(e.resolvedAt || e.raisedAt).toLocaleTimeString()}</div>`).join('');
+
+    const r = await (await fetch('/api/reports/summary')).json();
+    const stat = (label, value, sub = '', cls = '') =>
+      `<div class="stat ${cls}"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
+    document.getElementById('stats').innerHTML =
+      stat('Items', r.totalItems) +
+      stat('Units in stock', r.totalUnits) +
+      stat('Low stock', r.lowStockCount, 'at or below minimum', r.lowStockCount > 0 ? 'warn' : '') +
+      stat('Movements (24 h)', r.last24Hours.movements, `+${r.last24Hours.unitsIn} in · −${r.last24Hours.unitsOut} out`);
+    document.getElementById('movements').innerHTML = r.recentMovements.length
+      ? r.recentMovements.map((m) => `
+        <tr>
+          <td>${new Date(m.created_at).toLocaleTimeString()}</td><td>${esc(m.item_name)}</td>
+          <td class="${m.delta > 0 ? 'in' : 'out'}">${m.delta > 0 ? '+' : ''}${m.delta}</td>
+          <td>${m.quantity_after}</td><td>${esc(m.reason)}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="5" class="event">No stock movements yet</td></tr>';
 
     document.getElementById('status').textContent = 'live · updated ' + new Date().toLocaleTimeString();
   } catch (err) {
