@@ -1,4 +1,5 @@
 # Smart Inventory Management System
+<!-- CI/CD: Jenkins builds and pushes images on every push to main -->
 
 ## Project Idea
 

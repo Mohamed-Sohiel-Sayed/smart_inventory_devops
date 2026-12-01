@@ -6,7 +6,7 @@ metadata:
 spec:
   accessModes:
     - ReadWriteOnce #for one node
-  storageClassName: hostpath #type of storage (dynamic provisioning)
+  #storageClassName: hostpath #type of storage (dynamic provisioning) but we have storage from server not localhost
   resources:
     requests:
       storage: 1Gi
