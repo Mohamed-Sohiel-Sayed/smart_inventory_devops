@@ -1,7 +1,7 @@
 // Smart Inventory CI/CD pipeline
 //
-// Current stages (step 3.2):  Prepare -> Build images -> Push images
-// Coming later:               Test (3.4), Deploy to Kubernetes + verify (3.3)
+// Current stages (step 3.3):  Prepare -> Build images -> Push images -> Deploy -> Verify
+// Coming later:               Unit tests before build, API tests after deploy (3.4)
 //
 // Quoting rule used throughout: shell commands are in SINGLE quotes ('...'), so the
 // shell expands $VARIABLES at run time. With double quotes, Groovy would paste the
@@ -25,6 +25,9 @@ pipeline {
     environment {
         // Images are named <IMAGE_PREFIX>-inventory, -alert, -nginx on Docker Hub
         IMAGE_PREFIX = 'mss240/smart-inventory'
+        K8S_NAMESPACE = 'graduation-app'
+        // APP_URL (where the deployed app answers) comes from the Jenkins container's
+        // environment, set per machine in jenkins/.env
     }
 
     stages {
@@ -75,6 +78,72 @@ pipeline {
                 }
             }
         }
+
+        stage('Deploy') {
+            steps {
+                // 1. Namespace first, because the Secret lives inside it.
+                // 2. The database password comes from the Jenkins credential 'postgres-password'
+                //    (decision D-22: no secrets in Git). "create --dry-run | apply" creates the
+                //    Secret the first time and updates it on later runs instead of failing.
+                withCredentials([string(credentialsId: 'postgres-password', variable: 'DB_PASSWORD')]) {
+                    sh '''
+                        kubectl apply -f k8s/00-namespace.yaml
+                        kubectl create secret generic postgres-secret -n "$K8S_NAMESPACE" \
+                            --from-literal=POSTGRES_PASSWORD="$DB_PASSWORD" \
+                            --dry-run=client -o yaml | kubectl apply -f -
+                    '''
+                }
+                // 3. Copy the manifests, put this build's tag on our three images
+                //    (postgres:16-alpine is left alone), and apply everything.
+                //    Git keeps describing what runs; only the tag is filled in here.
+                sh '''
+                    rm -rf build/k8s && mkdir -p build/k8s
+                    cp k8s/*.yaml build/k8s/
+                    sed -i -E "s#(image: $IMAGE_PREFIX-[a-z]+):[^[:space:]]+#\\1:$IMAGE_TAG#" build/k8s/*.yaml
+                    echo "Images to deploy:" && grep -h 'image:' build/k8s/*.yaml
+                    kubectl apply -f build/k8s/
+                '''
+            }
+        }
+
+        stage('Verify') {
+            steps {
+                script {
+                    try {
+                        // Wait until every Deployment has its new pods running
+                        sh '''
+                            for d in postgres inventory alert nginx; do
+                                kubectl -n "$K8S_NAMESPACE" rollout status deployment/$d --timeout=180s
+                            done
+                        '''
+                        // Smoke test through Nginx, like a user would: the dashboard and the API
+                        // must answer. Retries because Nginx may need a few seconds after rollout.
+                        sh '''
+                            for i in 1 2 3 4 5 6; do
+                                if curl -fsS -o /dev/null "$APP_URL/" && curl -fsS "$APP_URL/api/items" > /dev/null; then
+                                    echo "Smoke test passed: $APP_URL"
+                                    exit 0
+                                fi
+                                echo "App not answering yet (attempt $i/6), retrying in 5 s"
+                                sleep 5
+                            done
+                            echo "Smoke test failed: $APP_URL"
+                            exit 1
+                        '''
+                    } catch (err) {
+                        // Roll our three services back to the version that ran before this build.
+                        // On the very first deploy there is nothing to go back to, hence "|| true".
+                        echo 'Verification failed: rolling back to the previous version'
+                        sh '''
+                            for d in inventory alert nginx; do
+                                kubectl -n "$K8S_NAMESPACE" rollout undo deployment/$d || true
+                            done
+                        '''
+                        throw err   // still mark the build as failed
+                    }
+                }
+            }
+        }
     }
 
     post {
@@ -83,7 +152,7 @@ pipeline {
             sh 'docker logout || true'
         }
         success {
-            echo "Pushed ${env.IMAGE_PREFIX}-{inventory,alert,nginx}:${env.IMAGE_TAG}"
+            echo "Deployed ${env.IMAGE_PREFIX}-{inventory,alert,nginx}:${env.IMAGE_TAG} to ${env.APP_URL}"
         }
     }
 }
