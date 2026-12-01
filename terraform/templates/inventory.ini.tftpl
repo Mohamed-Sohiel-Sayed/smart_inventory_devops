@@ -8,3 +8,4 @@ k3s-server ansible_host=${k3s_public_ip} private_ip=${k3s_private_ip}
 [all:vars]
 ansible_user=ubuntu
 ansible_ssh_private_key_file=${private_key_path}
+ansible_python_interpreter=/usr/bin/python3
