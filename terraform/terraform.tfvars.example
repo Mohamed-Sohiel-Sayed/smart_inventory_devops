@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars (not committed) and edit.
+
+# Each teammate's public IP followed by /32. Find yours: curl https://checkip.amazonaws.com
+team_cidrs = ["203.0.113.10/32"]
+
+# region = "eu-west-1"
+
+# New AWS accounts on the Free plan may refuse t3.medium. If so, use:
+# k3s_instance_type = "c7i-flex.large"
