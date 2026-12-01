@@ -15,6 +15,6 @@ spec:
     spec:
       containers:
         - name: nginx
-          image: marianghaly/nginx:v1
+          image: mss240/smart-inventory-nginx:f5835ff
           ports:
             - containerPort: 80

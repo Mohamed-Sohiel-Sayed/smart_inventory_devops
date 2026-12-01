@@ -12,7 +12,8 @@ kubectl apply -f k8s/00-namespace.yaml
 
 ## 2. Create the PostgreSQL Secret
 
-Create the Secret before deploying the application:
+The Jenkins pipeline creates this Secret automatically from its `postgres-password` credential.
+Only for a manual deployment (without Jenkins), create it yourself before deploying the application:
 
 ```bash
 kubectl create secret generic postgres-secret \
@@ -50,4 +51,7 @@ kubectl get svc nginx -n graduation-app
 
 On Docker Desktop, check the LoadBalancer address and port provided by the local cluster.
 
-**Note:** The PostgreSQL Secret is created separately and is not stored in this repository. Jenkins can create it automatically in a future CI/CD pipeline.
+**Note:** The PostgreSQL Secret is not stored in this repository. The Jenkins pipeline creates it on every deploy.
+
+**Image tags:** the manifests name a real, already-pushed image tag so a manual `kubectl apply -f k8s/` works.
+On each deploy, the pipeline replaces that tag with the tag of the commit it just built, then applies all manifests.

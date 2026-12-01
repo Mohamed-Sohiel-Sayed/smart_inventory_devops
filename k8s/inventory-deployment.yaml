@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: inventory
-          image: marianghaly/inventory-services:v1
+          image: mss240/smart-inventory-inventory:f5835ff
           ports:
             - containerPort: 3000
           env:

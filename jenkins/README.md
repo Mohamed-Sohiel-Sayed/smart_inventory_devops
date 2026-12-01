@@ -46,7 +46,10 @@ docker exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
 ## Cluster access
 
 Jenkins deploys with `kubectl`, which reads the cluster's kubeconfig mounted at `/etc/kube/config` (decision D-28).
-For a local k3s VM, copy the file from the VM and replace `127.0.0.1` with the VM's address:
+For a local k3s VM, copy the file from the VM and replace `127.0.0.1` with the VM's address.
+Run this **on the Jenkins machine** (e.g. WSL), not on the VM, and **before** starting Jenkins.
+If the file is missing when Jenkins starts, Docker creates an empty *directory* with that name instead,
+and the mount fails with "is a directory". To recover: `docker compose down`, delete that directory, copy the file, start again.
 
 ```bash
 mkdir -p ~/.kube
@@ -56,6 +59,19 @@ chmod 600 ~/.kube/k3s-lab.yaml
 ```
 
 Check from inside Jenkins: `docker exec jenkins kubectl get nodes`
+
+## Credentials the pipeline needs
+
+Add these in **Manage Jenkins → Credentials → System → Global credentials → Add Credentials**:
+
+| ID | Kind | Value | Used for |
+|----|------|-------|----------|
+| `dockerhub` | Username with password | Docker Hub username + access token | Pushing images |
+| `postgres-password` | Secret text | The database password | Creating the `postgres-secret` in Kubernetes |
+
+The IDs must match exactly; the `Jenkinsfile` refers to them by ID.
+Keep `postgres-password` the same once the database exists: PostgreSQL only reads the password
+when it creates its data folder, so changing it later locks the app out of an existing database.
 
 ## Why it's built this way
 
