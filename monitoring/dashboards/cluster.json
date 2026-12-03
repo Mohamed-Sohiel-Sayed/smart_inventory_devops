@@ -19,7 +19,7 @@
       "id": 1,
       "type": "stat",
       "title": "Application pods running",
-      "description": "",
+      "description": "Normally 4 (postgres, inventory, alert, nginx); briefly 5 during an update. Orange below 4, red at 0",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -27,7 +27,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 4,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -36,7 +36,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(count by (pod) (container_memory_working_set_bytes{namespace=\"graduation-app\", container!=\"\"}))",
+          "expr": "count(count by (pod) (container_memory_working_set_bytes{namespace=\"graduation-app\", container!=\"\"})) or vector(0)",
           "legendFormat": "__auto",
           "refId": "A",
           "range": false,
@@ -49,12 +49,16 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "red",
                 "value": null
               },
               {
                 "color": "orange",
-                "value": 1000000000.0
+                "value": 1
+              },
+              {
+                "color": "green",
+                "value": 4
               }
             ]
           }

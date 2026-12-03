@@ -73,6 +73,10 @@ data:
         rules:
           # A service is down when Prometheus can't scrape any running pod of it for 30 s.
           # absent(... == 1) also fires when the pods are gone entirely (e.g. scaled to 0).
+          # 30 s is deliberate, not too tight: during a normal deploy the old pod keeps running
+          # until the new one is ready (rolling update + readiness probe), so at least one pod
+          # always answers and the alert does not fire. It only fires on a real outage, and
+          # then within about a minute, which is what an operator needs from a "down" alert.
           - alert: InventoryServiceDown
             expr: absent(up{namespace="graduation-app", app="inventory"} == 1)
             for: 30s
@@ -91,11 +95,13 @@ data:
               summary: "The alert service is down"
               description: "No alert-service pod has answered Prometheus for 30 seconds."
 
+          # Kubernetes health checks (/health, /ready) are left out of both sides: they
+          # are constant background traffic that would hide a real error rate.
           - alert: HighErrorRate
             expr: |
-              sum by (service) (rate(http_requests_total{status=~"5.."}[5m]))
-                / sum by (service) (rate(http_requests_total[5m])) > 0.05
-            for: 2m
+              sum by (service) (rate(http_requests_total{status=~"5..", route!~"/health|/ready"}[2m]))
+                / sum by (service) (rate(http_requests_total{route!~"/health|/ready"}[2m])) > 0.05
+            for: 1m
             labels:
               severity: warning
             annotations:

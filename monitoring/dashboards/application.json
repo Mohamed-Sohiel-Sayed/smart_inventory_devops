@@ -272,8 +272,8 @@
     {
       "id": 5,
       "type": "stat",
-      "title": "Firing Prometheus alerts",
-      "description": "Alert rules currently firing (see the table below)",
+      "title": "Problems (alerts firing)",
+      "description": "Critical and warning alert rules currently firing. The LowStock alert is informational and not counted here; all firing alerts are in the table below",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -290,7 +290,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(ALERTS{alertstate=\"firing\"}) or vector(0)",
+          "expr": "count(ALERTS{alertstate=\"firing\", severity=~\"critical|warning\"}) or vector(0)",
           "legendFormat": "__auto",
           "refId": "A",
           "range": false,
@@ -307,7 +307,7 @@
                 "value": null
               },
               {
-                "color": "orange",
+                "color": "red",
                 "value": 1
               }
             ]
@@ -359,12 +359,8 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "blue",
                 "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1000000000.0
               }
             ]
           }
