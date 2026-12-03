@@ -35,8 +35,12 @@ pipeline {
     }
 
     triggers {
-        // Check GitHub for new commits about every 5 minutes. A local Jenkins can't
-        // receive GitHub webhooks; on AWS (stage 6) this becomes an instant webhook.
+        // On AWS, GitHub calls Jenkins the moment something is pushed (webhook to
+        // /github-webhook/, see jenkins/README.md). Jenkins registers this trigger
+        // after the job's first build, so run the first build by hand.
+        githubPush()
+        // Fallback: check GitHub for new commits about every 5 minutes. This is the only
+        // trigger that works on a local Jenkins, which GitHub can't reach.
         pollSCM('H/5 * * * *')
     }
 

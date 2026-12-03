@@ -95,3 +95,42 @@ resource "aws_vpc_security_group_egress_rule" "k3s_all" {
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
 }
+
+# GitHub webhooks: GitHub's delivery servers may call Jenkins on port 8080, so a push starts
+# a build at once instead of waiting for polling. Only those servers, not the whole internet.
+# The ranges are read from GitHub's Meta API at plan time instead of being written here,
+# because GitHub adds ranges from time to time (it did in October 2026).
+data "http" "github_meta" {
+  count = var.allow_github_webhooks ? 1 : 0
+  url   = "https://api.github.com/meta"
+
+  request_headers = {
+    Accept = "application/vnd.github+json"
+  }
+
+  lifecycle {
+    postcondition {
+      condition     = self.status_code == 200
+      error_message = "Could not read GitHub's IP ranges from https://api.github.com/meta (rate limit or network). Try again, or set allow_github_webhooks = false."
+    }
+  }
+}
+
+locals {
+  # IPv4 only, like the rest of our network
+  github_hook_cidrs = [
+    for cidr in try(jsondecode(data.http.github_meta[0].response_body).hooks, []) : cidr
+    if !strcontains(cidr, ":")
+  ]
+}
+
+resource "aws_vpc_security_group_ingress_rule" "jenkins_github_webhook" {
+  for_each = toset(local.github_hook_cidrs)
+
+  security_group_id = aws_security_group.jenkins.id
+  description       = "GitHub webhooks to Jenkins"
+  cidr_ipv4         = each.value
+  ip_protocol       = "tcp"
+  from_port         = 8080
+  to_port           = 8080
+}
