@@ -54,6 +54,29 @@ test('GET /ready is 200 when the database answers, 503 when it does not', async 
   db.state.pingFails = true;
   assert.strictEqual((await call('GET', '/ready')).status, 503);
 });
+test('GET /ready returns 200 again after database recovery', async (t) => {
+  const { db, call } = await start(t);
+
+  db.state.pingFails = true;
+  assert.strictEqual((await call('GET', '/ready')).status, 503);
+
+  db.state.pingFails = false;
+  assert.strictEqual((await call('GET', '/ready')).status, 200);
+});
+test('GET /items works after database recovery', async (t) => {
+  const { db, call } = await start(t);
+
+  db.state.pingFails = true;
+  assert.strictEqual((await call('GET', '/ready')).status, 503);
+
+  db.state.pingFails = false;
+
+  const res = await call('GET', '/items');
+
+  assert.strictEqual(res.status, 200);
+  assert.ok(Array.isArray(res.body));
+  assert.strictEqual(res.body.length, 2);
+});
 
 // ---- Items ------------------------------------------------------------------
 
@@ -69,6 +92,57 @@ test('GET /items/low lists only items at or below their minimum', async (t) => {
   const res = await call('GET', '/items/low');
   assert.deepStrictEqual(res.body.map((i) => i.name), ['Monitor']);
 });
+test('GET /items/low excludes items with a zero minimum threshold', async (t) => {
+  const items = [
+    ...SAMPLE,
+    { id: 3, name: 'Keyboard', quantity: 0, threshold: 0 },
+  ];
+
+  const { call } = await start(t, { items });
+  const res = await call('GET', '/items/low');
+
+  assert.strictEqual(res.status, 200);
+  assert.deepStrictEqual(res.body.map((i) => i.name), ['Monitor']);
+});
+test('GET /items/low handles threshold boundaries correctly', async (t) => {
+  const items = [
+    { id: 1, name: 'Equal', quantity: 5, threshold: 5 },
+    { id: 2, name: 'Below', quantity: 3, threshold: 5 },
+    { id: 3, name: 'Above', quantity: 6, threshold: 5 },
+    { id: 4, name: 'ZeroStock', quantity: 0, threshold: 5 },
+    { id: 5, name: 'ZeroThreshold', quantity: 0, threshold: 0 },
+    { id: 6, name: 'NormalZeroThreshold', quantity: 10, threshold: 0 },
+  ];
+
+  const { call } = await start(t, { items });
+  const res = await call('GET', '/items/low');
+
+  assert.strictEqual(res.status, 200);
+  assert.deepStrictEqual(
+    res.body.map((item) => item.name),
+    ['Equal', 'Below', 'ZeroStock']
+  );
+});
+
+
+test('GET /items/low handles quantity and threshold boundaries correctly', async (t) => {
+  const items = [
+    { id: 1, name: 'Below', quantity: 3, threshold: 5 },
+    { id: 2, name: 'Equal', quantity: 5, threshold: 5 },
+    { id: 3, name: 'Above', quantity: 6, threshold: 5 },
+    { id: 4, name: 'ZeroQty', quantity: 0, threshold: 5 },
+  ];
+
+  const { call } = await start(t, { items });
+  const res = await call('GET', '/items/low');
+
+  assert.strictEqual(res.status, 200);
+  assert.deepStrictEqual(
+    res.body.map((item) => item.name),
+    ['Below', 'Equal', 'ZeroQty']
+  );
+});
+
 
 test('POST /items creates an item and records its starting stock', async (t) => {
   const { db, call } = await start(t);
@@ -95,6 +169,39 @@ test('POST /items rejects a missing or blank name', async (t) => {
   assert.strictEqual((await call('POST', '/items', {})).status, 400);
   assert.strictEqual((await call('POST', '/items', { name: '   ' })).status, 400);
 });
+test('POST /items rejects names containing numbers only', async (t) => {
+  const { call } = await start(t);
+  const res = await call('POST', '/items', {
+    name: '12345',
+    quantity: 10,
+    threshold: 5,
+  });
+
+  assert.strictEqual(res.status, 400);
+});
+
+test('POST /items rejects names containing special characters', async (t) => {
+  const { call } = await start(t);
+  const res = await call('POST', '/items', {
+    name: 'Mouse@123',
+    quantity: 10,
+    threshold: 5,
+  });
+
+  assert.strictEqual(res.status, 400);
+});
+
+test('POST /items accepts names containing letters, numbers and spaces', async (t) => {
+  const { call } = await start(t);
+  const res = await call('POST', '/items', {
+    name: 'Wireless Mouse 123',
+    quantity: 10,
+    threshold: 5,
+  });
+
+  assert.strictEqual(res.status, 201);
+  assert.strictEqual(res.body.name, 'Wireless Mouse 123');
+});
 
 test('POST /items rejects negative or non-whole quantities and thresholds', async (t) => {
   const { call } = await start(t);
@@ -107,7 +214,42 @@ test('POST /items rejects negative or non-whole quantities and thresholds', asyn
     assert.strictEqual((await call('POST', '/items', body)).status, 400, JSON.stringify(body));
   }
 });
+test('POST /items rejects duplicate names regardless of letter case', async (t) => {
+  const { call } = await start(t);
 
+  const first = await call('POST', '/items', {
+    name: 'Laptop',
+    quantity: 10,
+    threshold: 5,
+  });
+
+  const second = await call('POST', '/items', {
+    name: 'laptop',
+    quantity: 5,
+    threshold: 2,
+  });
+
+  assert.strictEqual(first.status, 201);
+  assert.strictEqual(second.status, 409);
+});
+test('POST /items allows names that differ by numbers', async (t) => {
+  const { call } = await start(t);
+
+  const first = await call('POST', '/items', {
+    name: 'Laptop1',
+    quantity: 10,
+    threshold: 5,
+  });
+
+  const second = await call('POST', '/items', {
+    name: 'Laptop2',
+    quantity: 10,
+    threshold: 5,
+  });
+
+  assert.strictEqual(first.status, 201);
+  assert.strictEqual(second.status, 201);
+});
 // ---- Stock adjustments ------------------------------------------------------
 
 test('adjusting by -1 lowers the quantity and records the movement', async (t) => {
@@ -161,17 +303,39 @@ test('adjusting with an invalid delta returns 400', async (t) => {
 
 // ---- Delete -----------------------------------------------------------------
 
-test('DELETE removes an item (204), then 404 for the same id', async (t) => {
+test('DELETE removes each item without affecting the remaining items', async (t) => {
   const { call } = await start(t);
-  assert.strictEqual((await call('DELETE', '/items/1')).status, 204);
-  assert.strictEqual((await call('DELETE', '/items/1')).status, 404);
-  const names = (await call('GET', '/items')).body.map((i) => i.name);
-  assert.ok(!names.includes('Laptop'));
+
+  for (const item of SAMPLE) {
+    const res = await call('DELETE', `/items/${item.id}`);
+    assert.strictEqual(res.status, 204);
+
+    const remaining = (await call('GET', '/items')).body;
+    assert.ok(!remaining.some((i) => i.id === item.id));
+
+    const expectedIds = SAMPLE
+      .slice(SAMPLE.indexOf(item) + 1)
+      .map((i) => i.id);
+    assert.deepStrictEqual(remaining.map((i) => i.id), expectedIds);
+
+    assert.strictEqual(
+      (await call('DELETE', `/items/${item.id}`)).status,
+      404
+    );
+  }
 });
 
 test('DELETE with an invalid id returns 400', async (t) => {
   const { call } = await start(t);
   assert.strictEqual((await call('DELETE', '/items/abc')).status, 400);
+});
+
+test('DELETE /items returns 404 when the item does not exist', async (t) => {
+  const { call } = await start(t);
+
+  const res = await call('DELETE', '/items/999');
+
+  assert.strictEqual(res.status, 404);
 });
 
 // ---- Reports ----------------------------------------------------------------
@@ -189,6 +353,22 @@ test('GET /reports/summary returns totals, low stock and recent movements', asyn
   assert.deepStrictEqual(res.body.last24Hours, { movements: 2, unitsIn: 5, unitsOut: 2 });
   assert.strictEqual(res.body.recentMovements[0].delta, -2); // newest first
   assert.strictEqual(res.body.recentMovements[0].item_name, 'Laptop');
+});
+test('GET /reports/summary excludes items with zero threshold from low stock', async (t) => {
+  const items = [
+    ...SAMPLE,
+    { id: 3, name: 'Keyboard', quantity: 0, threshold: 0 },
+  ];
+
+  const { call } = await start(t, { items });
+  const res = await call('GET', '/reports/summary');
+
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.body.lowStockCount, 1);
+  assert.deepStrictEqual(
+    res.body.lowStock.map((item) => item.name),
+    ['Monitor']
+  );
 });
 
 test('GET /reports/movements.csv returns a CSV download', async (t) => {
@@ -213,6 +393,25 @@ test('GET /metrics exposes request counts and stock numbers for Prometheus', asy
   assert.match(res.body, /http_requests_total\{.*route="\/items".*\} 1/);
   assert.match(res.body, /inventory_low_stock_items\{service="inventory"\} 1/);
   assert.match(res.body, /inventory_items_total\{service="inventory"\} 2/);
+});
+test('GET /metrics excludes items with zero threshold from low stock count', async (t) => {
+  const items = [
+    ...SAMPLE,
+    { id: 3, name: 'Keyboard', quantity: 0, threshold: 0 },
+  ];
+
+  const { call } = await start(t, { items });
+  const res = await call('GET', '/metrics');
+
+  assert.strictEqual(res.status, 200);
+  assert.match(
+    res.body,
+    /inventory_low_stock_items\{service="inventory"\} 1/
+  );
+  assert.match(
+    res.body,
+    /inventory_items_total\{service="inventory"\} 3/
+  );
 });
 
 // ---- Small helpers ----------------------------------------------------------

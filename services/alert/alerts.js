@@ -12,6 +12,8 @@ function evaluate(active, lowItems, now = new Date()) {
   const events = [];
 
   for (const item of lowItems) {
+    const threshold = Number(item.threshold);
+    if (!Number.isFinite(threshold) || threshold <= 0) continue;
     const existing = active.get(item.id);
     if (existing) {
       next.set(item.id, { ...existing, name: item.name, quantity: item.quantity, threshold: item.threshold });
