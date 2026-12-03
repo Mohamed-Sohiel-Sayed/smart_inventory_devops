@@ -1,0 +1,111 @@
+# What Prometheus collects (prometheus.yml) and when it raises an alert (alert-rules.yml).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: monitoring
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s       # collect every 15 seconds
+      evaluation_interval: 15s   # check the alert rules every 15 seconds
+
+    rule_files:
+      - /etc/prometheus/alert-rules.yml
+
+    scrape_configs:
+      # Prometheus itself
+      - job_name: prometheus
+        static_configs:
+          - targets: ["localhost:9090"]
+
+      # Every pod with the annotation prometheus.io/scrape: "true"
+      # (inventory, alert, node-exporter). New pods are found automatically,
+      # so a new deployment shows up without changing this file.
+      - job_name: kubernetes-pods
+        kubernetes_sd_configs:
+          - role: pod
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: "true"
+          - source_labels: [__meta_kubernetes_pod_phase]
+            action: drop
+            regex: Pending|Succeeded|Failed
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            action: replace
+            regex: (.+)
+            target_label: __metrics_path__
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            action: replace
+            regex: ([^:]+)(?::\d+)?;(\d+)
+            replacement: $1:$2
+            target_label: __address__
+          # Readable labels for queries and dashboards
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            target_label: app
+
+      # CPU and memory of every container, from the kubelet's built-in cAdvisor.
+      # Read through the API server, using Prometheus's service account (see prometheus-rbac.yaml).
+      - job_name: kubernetes-cadvisor
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        authorization:
+          credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/$1/proxy/metrics/cadvisor
+
+  alert-rules.yml: |
+    groups:
+      - name: smart-inventory
+        rules:
+          # A service is down when Prometheus can't scrape any running pod of it for 30 s.
+          # absent(... == 1) also fires when the pods are gone entirely (e.g. scaled to 0).
+          - alert: InventoryServiceDown
+            expr: absent(up{namespace="graduation-app", app="inventory"} == 1)
+            for: 30s
+            labels:
+              severity: critical
+            annotations:
+              summary: "The inventory service is down"
+              description: "No inventory pod has answered Prometheus for 30 seconds."
+
+          - alert: AlertServiceDown
+            expr: absent(up{namespace="graduation-app", app="alert"} == 1)
+            for: 30s
+            labels:
+              severity: critical
+            annotations:
+              summary: "The alert service is down"
+              description: "No alert-service pod has answered Prometheus for 30 seconds."
+
+          - alert: HighErrorRate
+            expr: |
+              sum by (service) (rate(http_requests_total{status=~"5.."}[5m]))
+                / sum by (service) (rate(http_requests_total[5m])) > 0.05
+            for: 2m
+            labels:
+              severity: warning
+            annotations:
+              summary: "More than 5% of {{ $labels.service }} requests fail"
+
+          # A business alert: the same "low stock" the app shows, as a monitoring signal
+          - alert: LowStock
+            expr: max(inventory_low_stock_items) > 0
+            for: 1m
+            labels:
+              severity: info
+            annotations:
+              summary: "{{ $value }} item(s) at or below their minimum stock"
