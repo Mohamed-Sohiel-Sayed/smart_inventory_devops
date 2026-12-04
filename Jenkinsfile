@@ -1,6 +1,6 @@
 // Smart Inventory CI/CD pipeline
 //
-// Stages: Prepare -> Unit tests -> Build images -> Push images -> Deploy -> Verify -> API tests
+// Stages: Prepare -> Unit tests -> Build images -> Push images -> Monitoring -> Deploy -> Verify -> API tests
 //
 // Two safety gates (decision D-29):
 //   - Unit tests fail      -> the pipeline stops before building: nothing is pushed or deployed.
@@ -111,6 +111,46 @@ pipeline {
                         docker push "$IMAGE_PREFIX-nginx:$IMAGE_TAG"
                     '''
                 }
+            }
+        }
+
+        stage('Monitoring') {
+            steps {
+                // Prometheus, node-exporter and Grafana from monitoring/ (decision D-14).
+                // Applied on every build: when nothing changed, kubectl reports "unchanged"
+                // and nothing restarts. Runs before Deploy so the deploy itself shows in Grafana.
+                withCredentials([string(credentialsId: 'grafana-admin-password', variable: 'GRAFANA_PASSWORD')]) {
+                    sh '''
+                        # kubectl's output is collected in build/monitoring.txt to see what changed.
+                        # Emptied first, because Jenkins keeps the workspace between builds.
+                        mkdir -p build && : > build/monitoring.txt
+                        kubectl apply -f monitoring/00-namespace.yaml
+                        kubectl create secret generic grafana-admin -n monitoring \
+                            --from-literal=admin-password="$GRAFANA_PASSWORD" \
+                            --dry-run=client -o yaml | kubectl apply -f - >> build/monitoring.txt
+                    '''
+                }
+                sh '''
+                    # Dashboards are kept as JSON files in Git; load them into a ConfigMap
+                    kubectl create configmap grafana-dashboards -n monitoring \
+                        --from-file=monitoring/dashboards/ \
+                        --dry-run=client -o yaml | kubectl apply -f - >> build/monitoring.txt
+                    kubectl apply -f monitoring/ >> build/monitoring.txt
+                    cat build/monitoring.txt
+
+                    # Prometheus and Grafana read their settings only at start-up:
+                    # restart them when their configuration changed in this build.
+                    if grep -q 'configmap/prometheus-config configured' build/monitoring.txt; then
+                        kubectl -n monitoring rollout restart deployment/prometheus
+                    fi
+                    if grep -Eq '(configmap/grafana-(provisioning|dashboards)|secret/grafana-admin) configured' build/monitoring.txt; then
+                        kubectl -n monitoring rollout restart deployment/grafana
+                    fi
+                    for d in prometheus grafana; do
+                        kubectl -n monitoring rollout status deployment/$d --timeout=180s
+                    done
+                    kubectl -n monitoring rollout status daemonset/node-exporter --timeout=120s
+                '''
             }
         }
 

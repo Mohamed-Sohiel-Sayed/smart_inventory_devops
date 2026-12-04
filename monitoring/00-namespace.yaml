@@ -1,0 +1,5 @@
+# Monitoring runs in its own namespace, separate from the application (graduation-app)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring

@@ -68,6 +68,7 @@ Add these in **Manage Jenkins → Credentials → System → Global credentials 
 |----|------|-------|----------|
 | `dockerhub` | Username with password | Docker Hub username + access token | Pushing images |
 | `postgres-password` | Secret text | The database password | Creating the `postgres-secret` in Kubernetes |
+| `grafana-admin-password` | Secret text | Grafana's `admin` password | Creating the `grafana-admin` Secret for Grafana |
 
 The IDs must match exactly; the `Jenkinsfile` refers to them by ID.
 Keep `postgres-password` the same once the database exists: PostgreSQL only reads the password
