@@ -44,3 +44,20 @@ test('evaluate does not modify the map it was given', () => {
   evaluate(before, [], LATER);
   assert.strictEqual(before.size, 1);
 });
+test('an item with zero threshold does not open an alert', () => {
+  const zeroThresholdItem = {
+    id: 5,
+    name: 'Keyboard',
+    quantity: 0,
+    threshold: 0,
+  };
+
+  const { active, events } = evaluate(
+    new Map(),
+    [zeroThresholdItem],
+    NOW
+  );
+
+  assert.strictEqual(active.size, 0);
+  assert.strictEqual(events.length, 0);
+});

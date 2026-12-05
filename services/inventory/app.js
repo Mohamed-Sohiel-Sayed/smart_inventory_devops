@@ -57,7 +57,7 @@ function createApp({ db, isInitialized = () => true, metrics = createMetrics('in
     async collect() {
       try {
         const { rows } = await db.query(
-          'SELECT COUNT(*)::int AS n FROM items WHERE quantity <= threshold'
+          ' SELECT COUNT(*)::int AS n FROM items WHERE threshold > 0 AND quantity <= threshold'
         );
         this.set(rows[0].n);
       } catch { /* database unavailable: skip this value */ }
@@ -91,7 +91,7 @@ function createApp({ db, isInitialized = () => true, metrics = createMetrics('in
 
   app.get('/items/low', safe(async (req, res) => {
     const { rows } = await db.query(
-      'SELECT * FROM items WHERE quantity <= threshold ORDER BY id'
+      'SELECT * FROM items WHERE threshold > 0 AND quantity <= threshold ORDER BY id'
     );
     res.json(rows);
   }));
@@ -180,10 +180,10 @@ function createApp({ db, isInitialized = () => true, metrics = createMetrics('in
     const totals = await db.query(`
       SELECT COUNT(*)::int AS items,
              COALESCE(SUM(quantity), 0)::int AS units,
-             (COUNT(*) FILTER (WHERE quantity <= threshold))::int AS low
+             (COUNT(*) FILTER (WHERE threshold > 0 AND quantity <= threshold))::int AS low
       FROM items`);
     const lowStock = await db.query(
-      'SELECT * FROM items WHERE quantity <= threshold ORDER BY quantity - threshold, id'
+      'SELECT * FROM items WHERE threshold > 0 AND quantity <= threshold ORDER BY quantity - threshold, id'
     );
     const last24h = await db.query(`
       SELECT COUNT(*)::int AS movements,

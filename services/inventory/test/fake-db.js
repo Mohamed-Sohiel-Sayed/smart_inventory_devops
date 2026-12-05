@@ -13,24 +13,24 @@ function createFakeDb({ items = [] } = {}) {
   };
 
   const findItem = (id) => state.items.find((i) => i.id === Number(id));
-  const isLow = (i) => i.quantity <= i.threshold;
+  const isLow = (i) => i.threshold > 0 && i.quantity <= i.threshold;
   const withName = (m) => ({ ...m, item_name: findItem(m.item_id).name });
 
   async function query(text, params = []) {
     const sql = text.replace(/\s+/g, ' ').trim();
 
     if (sql === 'SELECT * FROM items ORDER BY id') return { rows: [...state.items] };
-    if (sql === 'SELECT * FROM items WHERE quantity <= threshold ORDER BY id') {
+    if (sql === 'SELECT * FROM items WHERE threshold > 0 AND quantity <= threshold ORDER BY id') {
       return { rows: state.items.filter(isLow) };
     }
-    if (sql.startsWith('SELECT * FROM items WHERE quantity <= threshold ORDER BY quantity - threshold')) {
+    if (sql.startsWith('SELECT * FROM items WHERE threshold > 0 AND quantity <= threshold ORDER BY quantity - threshold')) {
       return {
         rows: state.items.filter(isLow)
           .sort((a, b) => (a.quantity - a.threshold) - (b.quantity - b.threshold) || a.id - b.id),
       };
     }
     if (sql === 'SELECT COUNT(*)::int AS n FROM items') return { rows: [{ n: state.items.length }] };
-    if (sql === 'SELECT COUNT(*)::int AS n FROM items WHERE quantity <= threshold') {
+    if (sql === 'SELECT COUNT(*)::int AS n FROM items WHERE threshold > 0 AND quantity <= threshold') {
       return { rows: [{ n: state.items.filter(isLow).length }] };
     }
     if (sql.startsWith('INSERT INTO items')) {
