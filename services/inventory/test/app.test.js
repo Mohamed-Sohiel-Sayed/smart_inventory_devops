@@ -2,7 +2,7 @@
 // in-memory fake database, so no PostgreSQL is needed. Run with: npm test
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { createApp, parseInteger, csvCell } = require('../app');
+const { createApp, parseId, parseInteger, csvCell, MAX_INTEGER } = require('../app');
 const { createMetrics } = require('../metrics');
 const { createFakeDb } = require('./fake-db');
 
@@ -423,6 +423,28 @@ test('parseInteger accepts whole numbers only', () => {
   for (const bad of [1.5, '1.5', 'abc', '', true, null, undefined, '5abc']) {
     assert.strictEqual(parseInteger(bad), null, JSON.stringify(bad));
   }
+});
+
+// The database's INTEGER limit: first found by the API tests (tests/api/limits.test.js),
+// now also checked here so the pipeline stops before building if it ever breaks again.
+test('numbers beyond the database limit are refused', () => {
+  assert.strictEqual(parseInteger(MAX_INTEGER), MAX_INTEGER);
+  assert.strictEqual(parseInteger(MAX_INTEGER + 1), null);
+  assert.strictEqual(parseInteger(-MAX_INTEGER - 1), null);
+  assert.strictEqual(parseId(String(MAX_INTEGER)), MAX_INTEGER);
+  assert.strictEqual(parseId('99999999999'), null);
+});
+
+test('POST /items refuses a quantity too large for the database with 400', async (t) => {
+  const { call } = await start(t);
+  const res = await call('POST', '/items', { name: 'Huge', quantity: 3000000000 });
+  assert.strictEqual(res.status, 400);
+});
+
+test('adjusting refuses a change that would make the quantity too large', async (t) => {
+  const { call } = await start(t, { items: [{ id: 1, name: 'Bolts', quantity: MAX_INTEGER - 5, threshold: 5 }] });
+  const res = await call('POST', '/items/1/adjust', { delta: 10 });
+  assert.strictEqual(res.status, 400);
 });
 
 test('csvCell quotes special characters and neutralizes formulas', () => {
