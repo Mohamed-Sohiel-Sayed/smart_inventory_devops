@@ -81,3 +81,23 @@ when it creates its data folder, so changing it later locks the app out of an ex
 - **`DOCKER_GID` in `.env`:** the container needs the host's `docker` group ID to be allowed to use the socket. It differs per machine, so it lives in an uncommitted `.env` file rather than in `docker-compose.yml`.
 - **Pinned versions** (Jenkins, kubectl): rebuilding the image tomorrow gives the same result as today.
 - **Kubeconfig mounted read-only, not stored in Jenkins:** it can be created automatically (Ansible does it on AWS), so a rebuilt Jenkins needs no manual credential setup.
+
+## GitHub webhook (AWS only)
+
+A webhook lets GitHub tell Jenkins about a push at once, instead of Jenkins polling every 5 minutes.
+It only works where GitHub can reach Jenkins: on AWS, where Terraform opens port 8080 to GitHub's
+webhook servers. A local Jenkins keeps using polling.
+
+1. Run the job once by hand (**Build Now**). Jenkins only starts listening for webhooks after
+   it has read the `Jenkinsfile`'s `githubPush()` trigger.
+2. On GitHub: repository **Settings → Webhooks → Add webhook**:
+   - **Payload URL:** the `github_webhook_url` Terraform output, e.g. `http://<jenkins-ip>:8080/github-webhook/`
+     (the trailing `/` matters)
+   - **Content type:** `application/json`
+   - **Which events:** *Just the push event*
+3. GitHub sends a test "ping" right away. Under the webhook's **Recent Deliveries**, it should show a green tick.
+4. Merge or push anything to `main`: a build should start within seconds.
+
+The Jenkins server gets a new public IP after every `terraform destroy`/`apply`, so update the
+Payload URL at the start of each AWS session. Between sessions, GitHub's deliveries simply fail,
+which is harmless.

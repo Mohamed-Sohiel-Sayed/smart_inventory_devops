@@ -67,3 +67,9 @@ variable "public_subnet_cidrs" {
     error_message = "Exactly two subnets are expected."
   }
 }
+
+variable "allow_github_webhooks" {
+  description = "Let GitHub's webhook servers reach Jenkins on port 8080, so a push starts a build at once. The IP ranges are read from https://api.github.com/meta."
+  type        = bool
+  default     = true
+}

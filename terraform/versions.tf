@@ -11,6 +11,11 @@ terraform {
       source  = "hashicorp/local"
       version = "~> 2.5"
     }
+    # Reads GitHub's webhook IP ranges (security.tf)
+    http = {
+      source  = "hashicorp/http"
+      version = "~> 3.4"
+    }
   }
 
   # The bucket name and region come from backend.hcl:

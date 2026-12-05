@@ -4,6 +4,37 @@
     that: hostvars[groups['k3s'][0]].k3s_kubeconfig_for_jenkins is defined
     fail_msg: "Run the whole site.yml (not --limit jenkins): Jenkins needs the kubeconfig that the k3s play reads."
 
+# The Jenkins server has 2 GB of RAM. Jenkins plus three image builds can come close to
+# that, so a swap file gives the kernel room instead of killing a build for lack of memory.
+- name: Create a 2 GB swap file (only if there is none yet)
+  ansible.builtin.command: fallocate -l 2G /swapfile
+  args:
+    creates: /swapfile
+  register: jenkins_swapfile
+
+- name: Swap file readable by root only
+  ansible.builtin.file:
+    path: /swapfile
+    mode: "0600"
+
+- name: Format the swap file
+  ansible.builtin.command: mkswap /swapfile
+  when: jenkins_swapfile.changed
+
+- name: Check which swap is active
+  ansible.builtin.command: swapon --show=NAME --noheadings
+  register: jenkins_swap_active
+  changed_when: false
+
+- name: Turn the swap file on
+  ansible.builtin.command: swapon /swapfile
+  when: "'/swapfile' not in jenkins_swap_active.stdout"
+
+- name: Keep the swap file on after a reboot
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    line: "/swapfile none swap sw 0 0"
+
 - name: Folder for the kubeconfig
   ansible.builtin.file:
     path: "{{ jenkins_dir }}"
@@ -38,6 +69,7 @@
       DOCKER_GID={{ ansible_facts.getent_group.docker[1] }}
       KUBECONFIG_FILE=/opt/jenkins/kubeconfig
       APP_URL=http://{{ hostvars[groups['k3s'][0]].private_ip }}
+      TZ={{ jenkins_timezone }}
 
 - name: Build and start Jenkins (docker compose up -d --build)
   ansible.builtin.command: docker compose up -d --build

@@ -28,6 +28,11 @@ output "jenkins_url" {
   value = "http://${aws_instance.server["jenkins"].public_ip}:8080"
 }
 
+# Paste into GitHub: repository Settings > Webhooks (changes with every new Jenkins server)
+output "github_webhook_url" {
+  value = "http://${aws_instance.server["jenkins"].public_ip}:8080/github-webhook/"
+}
+
 output "dashboard_url" {
   value = "http://${aws_instance.server["k3s"].public_ip}"
 }

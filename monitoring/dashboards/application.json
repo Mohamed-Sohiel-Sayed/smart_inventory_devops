@@ -272,8 +272,8 @@
     {
       "id": 5,
       "type": "stat",
-      "title": "Problems (alerts firing)",
-      "description": "Critical and warning alert rules currently firing. The LowStock alert is informational and not counted here; all firing alerts are in the table below",
+      "title": "System problems",
+      "description": "Monitoring alerts that mean something is broken: a service down, or a high error rate. 0 = healthy. Low stock is business information, not a system problem, so it is not counted here (it is in the Firing alerts table below)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -479,7 +479,7 @@
       "id": 9,
       "type": "timeseries",
       "title": "Errors per second (HTTP 5xx), by service",
-      "description": "",
+      "description": "Failed requests. A flat zero line means no errors",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -496,7 +496,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (service) (rate(http_requests_total{status=~\"5..\"}[1m])) or vector(0)",
+          "expr": "sum by (service) (rate(http_requests_total{status=~\"5..\"}[1m]))",
           "legendFormat": "{{service}}",
           "refId": "A",
           "range": true,
@@ -509,8 +509,11 @@
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 10,
-            "showPoints": "never"
-          }
+            "showPoints": "never",
+            "axisSoftMax": 0.1
+          },
+          "min": 0,
+          "noValue": "0"
         },
         "overrides": []
       },

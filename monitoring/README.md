@@ -39,7 +39,7 @@ replace the JSON in `dashboards/`, and open a pull request.
 | `HighErrorRate` | More than 5% of a service's requests fail (HTTP 5xx) for 1 min (health checks not counted) |
 | `LowStock` | At least one item is at or below its minimum for 1 min |
 
-Firing alerts appear in the **Firing alerts** table on the application dashboard. The **Problems** counter at the top counts only critical and warning alerts, so the informational `LowStock` alert doesn't turn it red.
+Firing alerts appear in the **Firing alerts** table on the application dashboard. The **System problems** counter at the top counts only critical and warning alerts, so the informational `LowStock` alert doesn't turn it red.
 To test one: `kubectl -n graduation-app scale deployment/alert --replicas=0`, wait about a minute,
 then scale it back to 1.
 

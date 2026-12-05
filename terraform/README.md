@@ -67,3 +67,7 @@ and the database. The state bucket stays. Server IPs change on the next apply.
 - Port 6443 is open to Jenkins only, over the k3s **private** IP. To use
   `kubectl` from a laptop, go through an SSH tunnel.
 - Grafana is reachable on port 3000 of the k3s server, from `team_cidrs` only.
+- Port 8080 is also open to **GitHub's webhook servers** (only them), so a push starts a
+  Jenkins build at once. Their IP ranges are read from https://api.github.com/meta during
+  `plan`, so they stay current. Turn it off with `allow_github_webhooks = false`.
+  The webhook address is in the `github_webhook_url` output; see `jenkins/README.md`.
