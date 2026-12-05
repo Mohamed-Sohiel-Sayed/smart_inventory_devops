@@ -13,16 +13,25 @@ const safe = (handler) => (req, res) =>
     res.status(500).json({ error: 'internal error' });
   });
 
-// "7" -> 7; anything that isn't a positive whole number -> null
+// PostgreSQL stores ids and quantities as INTEGER, which can't hold more than this.
+// Larger values must be refused here with 400; otherwise the database rejects them
+// and the request fails with 500 (found by the API tests, tests/api/limits.test.js).
+const MAX_INTEGER = 2147483647;
+
+// "7" -> 7; anything that isn't a positive whole number the database can store -> null
 function parseId(value) {
-  return /^\d+$/.test(String(value)) ? Number(value) : null;
+  if (!/^\d+$/.test(String(value))) return null;
+  const id = Number(value);
+  return id <= MAX_INTEGER ? id : null;
 }
 
-// Accepts 5, -3, "5", "-3"; rejects 1.5, "abc", "", true, ...
+// Accepts 5, -3, "5", "-3"; rejects 1.5, "abc", "", true, and numbers beyond MAX_INTEGER
 function parseInteger(value) {
-  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
-  if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) return Number(value);
-  return null;
+  let number = null;
+  if (typeof value === 'number' && Number.isInteger(value)) number = value;
+  if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) number = Number(value);
+  if (number === null || Math.abs(number) > MAX_INTEGER) return null;
+  return number;
 }
 
 // Item names: at least one letter; only letters, digits, spaces and - . / " '
@@ -171,6 +180,7 @@ function createApp({ db, isInitialized = () => true, metrics = createMetrics('in
 
       const before = rows[0].quantity;
       const after = Math.max(before + delta, 0); // stock never goes below 0
+      if (after > MAX_INTEGER) return { tooLarge: true };
       const updated = await tx.query(
         'UPDATE items SET quantity = $1 WHERE id = $2 RETURNING *',
         [after, id]
@@ -186,6 +196,7 @@ function createApp({ db, isInitialized = () => true, metrics = createMetrics('in
     });
 
     if (!item) return res.status(404).json({ error: 'item not found' });
+    if (item.tooLarge) return res.status(400).json({ error: 'the new quantity would be too large' });
     res.json(item);
   }));
 
@@ -251,4 +262,4 @@ function createApp({ db, isInitialized = () => true, metrics = createMetrics('in
   return app;
 }
 
-module.exports = { createApp, parseId, parseInteger, checkName, csvCell };
+module.exports = { createApp, parseId, parseInteger, checkName, csvCell, MAX_INTEGER };
