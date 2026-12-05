@@ -25,6 +25,19 @@ function parseInteger(value) {
   return null;
 }
 
+// Item names: at least one letter; only letters, digits, spaces and - . / " '
+// (so "USB-C cable" and 'Dell 24" Monitor' are fine, "12345" and "Mouse@123" are not).
+// \p{L} means any letter in any language, \p{N} any digit.
+const NAME_MAX_LENGTH = 100;
+function checkName(name) {
+  if (name.length > NAME_MAX_LENGTH) return `name must be at most ${NAME_MAX_LENGTH} characters`;
+  if (!/\p{L}/u.test(name)) return 'name must contain at least one letter';
+  if (!/^[\p{L}\p{N} .\-\/"']+$/u.test(name)) {
+    return 'name may only contain letters, numbers, spaces and - . / " \'';
+  }
+  return null;
+}
+
 // Makes a value safe for one CSV cell: quotes it if needed, and stops spreadsheet
 // programs from treating text like "=SUM(...)" as a formula.
 function csvCell(value) {
@@ -99,6 +112,8 @@ function createApp({ db, isInitialized = () => true, metrics = createMetrics('in
   app.post('/items', safe(async (req, res) => {
     const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
     if (!name) return res.status(400).json({ error: 'name is required' });
+    const nameError = checkName(name);
+    if (nameError) return res.status(400).json({ error: nameError });
 
     const quantity = req.body.quantity === undefined ? 0 : parseInteger(req.body.quantity);
     const threshold = req.body.threshold === undefined ? 5 : parseInteger(req.body.threshold);
@@ -108,6 +123,13 @@ function createApp({ db, isInitialized = () => true, metrics = createMetrics('in
 
     // The item and its starting-stock movement are saved together, or not at all
     const item = await db.withTransaction(async (tx) => {
+      // "Mouse" and "mouse" are the same product: refuse a name that only differs in case
+      const existing = await tx.query(
+        'SELECT id FROM items WHERE LOWER(name) = LOWER($1)',
+        [name]
+      );
+      if (existing.rows.length > 0) return null;
+
       const { rows } = await tx.query(
         'INSERT INTO items (name, quantity, threshold) VALUES ($1, $2, $3) RETURNING *',
         [name, quantity, threshold]
@@ -120,6 +142,7 @@ function createApp({ db, isInitialized = () => true, metrics = createMetrics('in
       }
       return rows[0];
     });
+    if (!item) return res.status(409).json({ error: `an item named "${name}" already exists` });
     res.status(201).json(item);
   }));
 
@@ -228,4 +251,4 @@ function createApp({ db, isInitialized = () => true, metrics = createMetrics('in
   return app;
 }
 
-module.exports = { createApp, parseId, parseInteger, csvCell };
+module.exports = { createApp, parseId, parseInteger, checkName, csvCell };

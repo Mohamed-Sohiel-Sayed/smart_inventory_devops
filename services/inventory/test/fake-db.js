@@ -33,6 +33,10 @@ function createFakeDb({ items = [] } = {}) {
     if (sql === 'SELECT COUNT(*)::int AS n FROM items WHERE threshold > 0 AND quantity <= threshold') {
       return { rows: [{ n: state.items.filter(isLow).length }] };
     }
+    if (sql === 'SELECT id FROM items WHERE LOWER(name) = LOWER($1)') {
+      const wanted = params[0].toLowerCase();
+      return { rows: state.items.filter((i) => i.name.toLowerCase() === wanted).map((i) => ({ id: i.id })) };
+    }
     if (sql.startsWith('INSERT INTO items')) {
       const item = { id: state.nextItemId++, name: params[0], quantity: params[1], threshold: params[2] };
       state.items.push(item);

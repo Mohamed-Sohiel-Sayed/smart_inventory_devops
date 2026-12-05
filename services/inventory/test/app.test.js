@@ -215,7 +215,8 @@ test('POST /items rejects negative or non-whole quantities and thresholds', asyn
   }
 });
 test('POST /items rejects duplicate names regardless of letter case', async (t) => {
-  const { call } = await start(t);
+  // Start empty: the sample data already contains "Laptop"
+  const { call } = await start(t, { items: [] });
 
   const first = await call('POST', '/items', {
     name: 'Laptop',
