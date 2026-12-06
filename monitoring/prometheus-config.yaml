@@ -107,6 +107,18 @@ data:
             annotations:
               summary: "More than 5% of {{ $labels.service }} requests fail"
 
+          # A service that keeps answering "not ready" (/ready) for 2 minutes: e.g. the inventory
+          # service can't reach the database, or the alert service can't reach inventory.
+          # Kubernetes stops sending it traffic, so users see errors or stale data.
+          # A start or a deploy takes seconds, never 2 minutes, so this doesn't fire for those.
+          - alert: ServiceNotReady
+            expr: sum by (service) (rate(http_requests_total{route="/ready", status!~"2.."}[1m])) > 0
+            for: 2m
+            labels:
+              severity: warning
+            annotations:
+              summary: "The {{ $labels.service }} service has been failing its readiness check for 2 minutes"
+
           # A business alert: the same "low stock" the app shows, as a monitoring signal
           - alert: LowStock
             expr: max(inventory_low_stock_items) > 0

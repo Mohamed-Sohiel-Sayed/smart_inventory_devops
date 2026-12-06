@@ -25,7 +25,7 @@ Jenkins pipeline's **Monitoring** stage on every build, into the `monitoring` na
 Open `http://<server-ip>:3000` (locally `http://192.168.1.82:3000`), log in as `admin` with the password
 stored in the Jenkins credential `grafana-admin-password`. The folder **Smart Inventory** has:
 
-- **Smart Inventory: Application:** services up/down, requests, errors, response times, stock checks, firing alerts.
+- **Smart Inventory: Application:** services up/down, requests, errors (user requests only), response times, stock checks, readiness failures ("Not ready"), firing alerts.
 - **Smart Inventory: Pods and Server:** CPU and memory per pod, and the server's CPU, memory, disk and network.
 
 Dashboards are read-only in Grafana. To change one, edit it in Grafana, use **Export → Save to file**,
@@ -37,6 +37,7 @@ replace the JSON in `dashboards/`, and open a pull request.
 |-------|-----------|
 | `InventoryServiceDown` / `AlertServiceDown` | No pod of that service has answered Prometheus for 30 s |
 | `HighErrorRate` | More than 5% of a service's requests fail (HTTP 5xx) for 1 min (health checks not counted) |
+| `ServiceNotReady` | A service keeps failing its readiness check (`/ready`) for 2 min, e.g. inventory can't reach the database. A start or deploy takes seconds, so it doesn't fire for those |
 | `LowStock` | At least one item is at or below its minimum for 1 min |
 
 Firing alerts appear in the **Firing alerts** table on the application dashboard. The **System problems** counter at the top counts only critical and warning alerts, so the informational `LowStock` alert doesn't turn it red.
