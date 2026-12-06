@@ -479,7 +479,7 @@
       "id": 9,
       "type": "timeseries",
       "title": "Errors per second (HTTP 5xx), by service",
-      "description": "Failed requests. A flat zero line means no errors",
+      "description": "Failed user requests. Kubernetes health checks are not counted here: they have their own panel (Not ready). A flat zero line means no errors",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -496,7 +496,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (service) (rate(http_requests_total{status=~\"5..\"}[1m]))",
+          "expr": "sum by (service) (rate(http_requests_total{status=~\"5..\", route!~\"/health|/ready\"}[1m]))",
           "legendFormat": "{{service}}",
           "refId": "A",
           "range": true,
@@ -676,6 +676,58 @@
     },
     {
       "id": 13,
+      "type": "timeseries",
+      "title": "Not ready: failed readiness checks per minute, by service",
+      "description": "Kubernetes asks each service every 5 seconds whether it is ready (/ready). A short bump during a deploy or a start is normal: the service waits for the database or the inventory service. A block lasting minutes means a real problem (e.g. the database is down); the ServiceNotReady alert fires after 2 minutes",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (service) (rate(http_requests_total{route=\"/ready\", status!~\"2..\"}[1m])) * 60",
+          "legendFormat": "{{service}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "axisSoftMax": 1
+          },
+          "min": 0,
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 14,
       "type": "table",
       "title": "Firing alerts",
       "description": "Alert rules from monitoring/prometheus-config.yaml that are currently firing",
@@ -685,7 +737,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 28,
+        "y": 35,
         "w": 24,
         "h": 7
       },
